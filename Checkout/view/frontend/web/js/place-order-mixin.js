@@ -1,720 +1,945 @@
+/**
+ * Gelmar Checkout - Place Order Mixin
+ * 
+ * Author: Rorke Melville
+ * Refactored for performance and scope isolation
+ * Updated to use external CSS styling
+ */
 define([
     'mage/utils/wrapper',
     'jquery',
     'Magento_Checkout/js/model/quote',
     'Magento_Ui/js/model/messageList',
-    'Gelmar_Checkout/js/view/validate-clear-out'
+    'gelmarClearOutValidation'
 ], function (wrapper, $, quote, messageList, clearOutValidation) {
     'use strict';
 
-    return function (placeOrderAction) {
-        return wrapper.wrap(placeOrderAction, function (originalAction, paymentData, messageContainer) {
-            var deferred = $.Deferred();
+    // Early exit if not on checkout page
+    if (!window.location.pathname.includes('/checkout/')) {
+        return function(placeOrderAction) {
+            return placeOrderAction;
+        };
+    }
 
-            /**
-             * Create dynamic popup for different error types
-             */
-            function createDynamicPopup(validation) {
-                var popupConfig = getPopupConfig(validation);
-                
-                var itemsList;
-                var storeAvailabilitySection = '';
-                
-                // Handle insufficient stock for clear-out products (blocks order)
-                if (validation.reason === 'insufficient_stock' && validation.stockDetails && validation.stockDetails.length > 0) {
-                    itemsList = validation.stockDetails.map(function(item, index) {
-                        return `<div style="
-                            background: #ffffff; 
-                            border: 1px solid ${popupConfig.itemBorderColor}; 
-                            border-radius: 8px; 
-                            padding: 12px 16px; 
-                            margin-bottom: ${index < validation.stockDetails.length - 1 ? '8px' : '0'}; 
-                            display: flex; 
-                            align-items: center; 
-                            transition: all 0.2s ease;
-                        " onmouseover="this.style.backgroundColor='${popupConfig.itemHoverBg}'; this.style.borderColor='${popupConfig.itemHoverBorder}'; this.style.transform='translateX(2px)';" onmouseout="this.style.backgroundColor='#ffffff'; this.style.borderColor='${popupConfig.itemBorderColor}'; this.style.transform='translateX(0)';">
-                            <div style="
-                                width: 8px; 
-                                height: 8px; 
-                                background: ${popupConfig.bulletGradient}; 
-                                border-radius: 50%; 
-                                margin-right: 12px; 
-                                flex-shrink: 0;
-                            "></div>
-                            <div style="flex: 1;">
-                                <div style="font-weight: 600; color: #1f2937; font-size: 14px; margin-bottom: 2px;">${item.name}</div>
-                                <div style="font-size: 12px; color: #6b7280;">SKU: ${item.sku} • Order Qty: ${item.requestedQty} • Available Qty: ${item.availableQty}</div>
-                            </div>
-                        </div>`;
-                    }).join('');
-                }
-                // Handle regular stock warning (allows order)
-                else if (validation.reason === 'regular_stock_warning' && validation.stockDetails && validation.stockDetails.length > 0) {
-                    itemsList = validation.stockDetails.map(function(item, index) {
-                        return `<div style="
-                            background: #ffffff; 
-                            border: 1px solid ${popupConfig.itemBorderColor}; 
-                            border-radius: 8px; 
-                            padding: 12px 16px; 
-                            margin-bottom: ${index < validation.stockDetails.length - 1 ? '8px' : '0'}; 
-                            display: flex; 
-                            align-items: center; 
-                            transition: all 0.2s ease;
-                        " onmouseover="this.style.backgroundColor='${popupConfig.itemHoverBg}'; this.style.borderColor='${popupConfig.itemHoverBorder}'; this.style.transform='translateX(2px)';" onmouseout="this.style.backgroundColor='#ffffff'; this.style.borderColor='${popupConfig.itemBorderColor}'; this.style.transform='translateX(0)';">
-                            <div style="
-                                width: 8px; 
-                                height: 8px; 
-                                background: ${popupConfig.bulletGradient}; 
-                                border-radius: 50%; 
-                                margin-right: 12px; 
-                                flex-shrink: 0;
-                            "></div>
-                            <div style="flex: 1;">
-                                <div style="font-weight: 600; color: #1f2937; font-size: 14px; margin-bottom: 2px;">${item.name}</div>
-                                <div style="font-size: 12px; color: #6b7280;">SKU: ${item.sku} • Order Qty: ${item.requestedQty} • Available Qty: ${item.availableQty}</div>
-                            </div>
-                        </div>`;
-                    }).join('');
-                }
-                // Handle delivery not allowed for clear-out products
-                else if (validation.clearOutItems && validation.clearOutItems.length > 0) {
-                    itemsList = validation.clearOutItems.map(function(item, index) {
-                        return `<div style="
-                            background: #ffffff; 
-                            border: 1px solid ${popupConfig.itemBorderColor}; 
-                            border-radius: 8px; 
-                            padding: 12px 16px; 
-                            margin-bottom: ${index < validation.clearOutItems.length - 1 ? '8px' : '0'}; 
-                            display: flex; 
-                            align-items: center; 
-                            transition: all 0.2s ease;
-                        " onmouseover="this.style.backgroundColor='${popupConfig.itemHoverBg}'; this.style.borderColor='${popupConfig.itemHoverBorder}'; this.style.transform='translateX(2px)';" onmouseout="this.style.backgroundColor='#ffffff'; this.style.borderColor='${popupConfig.itemBorderColor}'; this.style.transform='translateX(0)';">
-                            <div style="
-                                width: 8px; 
-                                height: 8px; 
-                                background: ${popupConfig.bulletGradient}; 
-                                border-radius: 50%; 
-                                margin-right: 12px; 
-                                flex-shrink: 0;
-                            "></div>
-                            <div style="flex: 1;">
-                                <div style="font-weight: 600; color: #1f2937; font-size: 14px; margin-bottom: 2px;">${item.name}</div>
-                                <div style="font-size: 12px; color: #6b7280;">SKU: ${item.sku} • Quantity: ${item.qty}</div>
-                            </div>
-                        </div>`;
-                    }).join('');
-                } else {
-                    itemsList = `<div style="
-                        background: #fff5f5; 
-                        border: 1px solid #fed7d7; 
-                        border-radius: 8px; 
-                        padding: 12px 16px; 
-                        color: #c53030; 
-                        text-align: center;
-                    ">Unable to identify specific products</div>`;
-                }
+    /**
+     * Configuration constants
+     */
+    var CONFIG = {
+        popupId: 'gelmar-clear-out-popup',
+        animationDuration: 400,
+        focusDelay: 600,
+        scrollSpeed: 500,
+        maxPopupHeight: '90vh',
+        maxPopupWidth: '520px',
+        eventNamespace: '.gelmarClearOut',
+        clickCollectMethodCode: 'flatrate_flatrate'
+    };
 
-                // Store availability section (for clear-out insufficient stock only)
-                if (validation.reason === 'insufficient_stock' && validation.stockDetails && validation.stockDetails.length > 0) {
-                    var storeAvailabilityList = '';
-                    
-                    validation.stockDetails.forEach(function(item) {
-                        if (item.availableStores && item.availableStores.length > 0) {
-                            var storesList = item.availableStores.map(function(store) {
-                                return `<span style="
-                                    display: inline-block;
-                                    background: transparent;
-                                    color: #10b981;
-                                    padding: 6px 12px;
-                                    border-radius: 6px;
-                                    font-size: 12px;
-                                    font-weight: 500;
-                                    margin: 3px 6px 3px 0;
-                                    border: 1.5px solid #10b981;
-                                    transition: all 0.2s ease;
-                                " onmouseover="
-                                    this.style.background='#10b981'; 
-                                    this.style.color='white';
-                                    this.style.transform='translateY(-1px)';
-                                " onmouseout="
-                                    this.style.background='transparent'; 
-                                    this.style.color='#10b981';
-                                    this.style.transform='translateY(0)';
-                                ">${store}</span>`;
-                            }).join('');
-                            
-                            storeAvailabilityList += `
-                                <div style="margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #e6f7f3;">
-                                    <div style="
-                                        font-weight: 600; 
-                                        color: #1f2937; 
-                                        font-size: 14px; 
-                                        margin-bottom: 10px;
-                                        display: flex;
-                                        align-items: center;
-                                    ">
-                                        <div style="
-                                            width: 6px;
-                                            height: 6px;
-                                            background: #0099a8;
-                                            border-radius: 50%;
-                                            margin-right: 8px;
-                                        "></div>
-                                        ${item.name}
-                                    </div>
-                                    <div style="margin-left: 14px;">
-                                        ${storesList}
-                                    </div>
-                                </div>
-                            `;
+    /**
+     * Module instance tracker to prevent multiple initializations
+     */
+    var ModuleState = {
+        initialized: false,
+        activeInstances: 0,
+        isValidating: false,
+        validationCache: null,
+        cacheExpiry: null,
+        
+        canInitialize: function() {
+            return !this.initialized;
+        },
+        
+        markInitialized: function() {
+            this.initialized = true;
+            this.activeInstances++;
+        },
+        
+        cleanup: function() {
+            this.activeInstances = Math.max(0, this.activeInstances - 1);
+            if (this.activeInstances === 0) {
+                this.initialized = false;
+            }
+        },
+
+        getCachedValidation: function() {
+            if (this.validationCache && this.cacheExpiry && Date.now() < this.cacheExpiry) {
+                return this.validationCache;
+            }
+            return null;
+        },
+        
+        setCachedValidation: function(result) {
+            this.validationCache = result;
+            this.cacheExpiry = Date.now() + 2000;
+        },
+
+        clearValidationCache: function() {
+            this.validationCache = null;
+            this.cacheExpiry = null;
+        }
+    };
+
+    /**
+     * Security utilities - prevent XSS attacks
+     */
+    var SecurityUtils = {
+        escapeHtml: function(text) {
+            if (typeof text !== 'string') {
+                return '';
+            }
+            var map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+        },
+
+        sanitizeNumber: function(num) {
+            var parsed = parseFloat(num);
+            return isNaN(parsed) ? 0 : parsed;
+        }
+    };
+
+    /**
+     * Enhanced Resource management - prevent memory leaks
+     */
+    var ResourceManager = {
+        timeouts: new Map(),
+        intervals: new Map(),
+        domElements: new Set(),
+        observers: new Set(),
+        eventNamespace: CONFIG.eventNamespace,
+        
+        addTimeout: function(id, name) {
+            this.timeouts.set(name || 'anonymous_' + Date.now(), id);
+            return id;
+        },
+
+        addInterval: function(id, name) {
+            this.intervals.set(name || 'anonymous_' + Date.now(), id);
+            return id;
+        },
+        
+        addDOMElement: function(element) {
+            if (element && element.nodeType) {
+                this.domElements.add(element);
+            }
+        },
+        
+        addObserver: function(observer) {
+            if (observer && typeof observer.disconnect === 'function') {
+                this.observers.add(observer);
+            }
+        },
+
+        clearTimeout: function(name) {
+            if (this.timeouts.has(name)) {
+                clearTimeout(this.timeouts.get(name));
+                this.timeouts.delete(name);
+            }
+        },
+
+        cleanup: function() {
+            try {
+                this.timeouts.forEach(function(id) {
+                    clearTimeout(id);
+                });
+                this.timeouts.clear();
+
+                this.intervals.forEach(function(id) {
+                    clearInterval(id);
+                });
+                this.intervals.clear();
+
+                this.observers.forEach(function(observer) {
+                    try {
+                        observer.disconnect();
+                    } catch (e) {
+                        console.warn('Error disconnecting observer:', e);
+                    }
+                });
+                this.observers.clear();
+
+                this.domElements.forEach(function(element) {
+                    try {
+                        if (element.parentNode) {
+                            element.parentNode.removeChild(element);
                         }
-                    });
-                    
-                    if (storeAvailabilityList) {
-                        storeAvailabilitySection = `
-                            <div style="margin-bottom: 24px;">
-                                <h4 style="
-                                    margin: 0 0 16px 0; 
-                                    font-size: 16px; 
-                                    font-weight: 600; 
-                                    color: #374151;
-                                    display: flex;
-                                    align-items: center;
-                                ">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0099a8" stroke-width="2" style="margin-right: 8px;">
-                                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
-                                        <circle cx="12" cy="10" r="3"/>
-                                    </svg>
-                                    Available at Other Locations
-                                </h4>
-                                <div style="
-                                    background: ${popupConfig.storeListBg}; 
-                                    border-radius: 12px; 
-                                    padding: 20px;
-                                    border: 1px solid ${popupConfig.storeListBorder};
-                                ">
-                                    ${storeAvailabilityList}
-                                </div>
-                            </div>
-                        `;
-                    }
-                }
-
-                // Determine button actions based on popup type
-                var buttonActions = getButtonActions(validation);
-
-                var popupContent = `
-                    <div id="clear-out-popup" style="
-                        position: fixed; 
-                        top: 0; 
-                        left: 0; 
-                        width: 100%; 
-                        height: 100%; 
-                        background: rgba(0, 0, 0, 0.65); 
-                        backdrop-filter: blur(8px); 
-                        z-index: 10000; 
-                        display: flex; 
-                        align-items: center; 
-                        justify-content: center; 
-                        opacity: 0; 
-                        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-                    ">
-                        <div style="
-                            background: #ffffff; 
-                            border-radius: 20px; 
-                            padding: 0; 
-                            max-width: 520px; 
-                            width: 90%; 
-                            max-height: 90vh;
-                            overflow: hidden;
-                            box-shadow: 
-                                0 25px 50px -12px rgba(0, 0, 0, 0.25),
-                                0 0 0 1px ${popupConfig.shadowColor},
-                                0 10px 25px -5px ${popupConfig.shadowColor}; 
-                            transform: scale(0.85) translateY(20px); 
-                            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); 
-                            position: relative;
-                            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-                        ">
-                            <!-- Header Section -->
-                            <div style="
-                                background: ${popupConfig.headerGradient};
-                                padding: 24px 32px 20px;
-                                position: relative;
-                                overflow: hidden;
-                            ">
-                                <div style="
-                                    position: absolute;
-                                    top: -50%;
-                                    right: -10%;
-                                    width: 120px;
-                                    height: 120px;
-                                    background: rgba(255, 255, 255, 0.1);
-                                    border-radius: 50%;
-                                    transform: rotate(45deg);
-                                "></div>
-                                <div style="
-                                    position: absolute;
-                                    bottom: -20%;
-                                    left: -5%;
-                                    width: 80px;
-                                    height: 80px;
-                                    background: rgba(255, 255, 255, 0.08);
-                                    border-radius: 50%;
-                                "></div>
-                                <div style="display: flex; align-items: center; position: relative; z-index: 2;">
-                                    <div style="
-                                        width: 56px; 
-                                        height: 56px; 
-                                        background: rgba(255, 255, 255, 0.2); 
-                                        border-radius: 16px; 
-                                        display: flex; 
-                                        align-items: center; 
-                                        justify-content: center; 
-                                        margin-right: 16px;
-                                        backdrop-filter: blur(10px);
-                                        border: 1px solid rgba(255, 255, 255, 0.3);
-                                    ">
-                                        ${popupConfig.headerIcon}
-                                    </div>
-                                    <div>
-                                        <h3 style="
-                                            margin: 0; 
-                                            font-size: 22px; 
-                                            font-weight: 700; 
-                                            color: white; 
-                                            letter-spacing: -0.02em;
-                                        ">${popupConfig.title}</h3>
-                                        <p style="
-                                            margin: 4px 0 0 0; 
-                                            font-size: 14px; 
-                                            color: rgba(255, 255, 255, 0.9);
-                                            font-weight: 500;
-                                        ">${popupConfig.subtitle}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Content Section -->
-                            <div style="padding: 32px; max-height: 400px; overflow-y: auto;">
-                                <!-- Notice Message -->
-                                <div style="
-                                    background: ${popupConfig.noticeBg}; 
-                                    border: 1px solid ${popupConfig.noticeBorder}; 
-                                    border-radius: 12px; 
-                                    padding: 20px; 
-                                    margin-bottom: 24px; 
-                                    position: relative;
-                                    overflow: hidden;
-                                ">
-                                    <div style="
-                                        position: absolute;
-                                        top: 0;
-                                        left: 0;
-                                        width: 4px;
-                                        height: 100%;
-                                        background: ${popupConfig.accentGradient};
-                                    "></div>
-                                    <div style="
-                                        display: flex;
-                                        align-items: flex-start;
-                                        margin-left: 16px;
-                                    ">
-                                        <div style="
-                                            width: 20px;
-                                            height: 20px;
-                                            margin-right: 12px;
-                                            margin-top: 2px;
-                                            flex-shrink: 0;
-                                        ">
-                                            ${popupConfig.noticeIcon}
-                                        </div>
-                                        <div>
-                                            <p style="
-                                                margin: 0; 
-                                                font-size: 13px; 
-                                                color: #1f2937; 
-                                                line-height: 1.6; 
-                                                font-weight: 500;
-                                            ">
-                                                ${popupConfig.noticeMessage}
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Products List -->
-                                <div style="margin-bottom: 24px;">
-                                    <h4 style="
-                                        margin: 0 0 16px 0; 
-                                        font-size: 16px; 
-                                        font-weight: 600; 
-                                        color: #374151;
-                                        display: flex;
-                                        align-items: center;
-                                    ">
-                                        ${popupConfig.listIcon}
-                                        ${popupConfig.listTitle}
-                                    </h4>
-                                    <div style="
-                                        background: ${popupConfig.listBg}; 
-                                        border-radius: 12px; 
-                                        padding: 16px;
-                                        border: 1px solid ${popupConfig.listBorder};
-                                    ">
-                                        ${itemsList}
-                                    </div>
-                                </div>
-
-                                <!-- Store Availability Section (only for clear-out insufficient stock) -->
-                                ${storeAvailabilitySection}
-                            </div>
-
-                            <!-- Footer Section -->
-                            <div style="
-                                background: #f9fafb;
-                                padding: 24px 32px;
-                                border-top: 1px solid #e5e7eb;
-                                display: flex;
-                                justify-content: ${buttonActions.showProceed ? 'space-between' : 'flex-end'};
-                                align-items: center;
-                            ">
-                                <button id="clear-out-close-btn" style="
-                                    background: ${popupConfig.buttonGradient}; 
-                                    color: white; 
-                                    border: none; 
-                                    padding: 14px 28px; 
-                                    border-radius: 10px; 
-                                    font-size: 15px; 
-                                    font-weight: 600; 
-                                    cursor: pointer; 
-                                    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); 
-                                    font-family: inherit;
-                                    box-shadow: 0 4px 14px 0 ${popupConfig.buttonShadow};
-                                    letter-spacing: 0.02em;
-                                    min-width: 120px;
-                                    position: relative;
-                                    overflow: hidden;
-                                " 
-                                onmouseover="
-                                    this.style.transform='translateY(-2px)'; 
-                                    this.style.boxShadow='0 8px 25px 0 ${popupConfig.buttonShadowHover}';
-                                    this.style.background='${popupConfig.buttonGradientHover}';
-                                " 
-                                onmouseout="
-                                    this.style.transform='translateY(0)'; 
-                                    this.style.boxShadow='0 4px 14px 0 ${popupConfig.buttonShadow}';
-                                    this.style.background='${popupConfig.buttonGradient}';
-                                "
-                                onmousedown="this.style.transform='translateY(0) scale(0.98)';"
-                                onmouseup="this.style.transform='translateY(-2px) scale(1)';">
-                                    <span style="position: relative; z-index: 2;">${buttonActions.closeButtonText}</span>
-                                </button>
-                                
-                                ${buttonActions.showProceed ? `
-                                    <button id="clear-out-proceed-btn" style="
-                                        background: ${popupConfig.proceedButtonGradient}; 
-                                        color: white; 
-                                        border: none; 
-                                        padding: 14px 28px; 
-                                        border-radius: 10px; 
-                                        font-size: 15px; 
-                                        font-weight: 600; 
-                                        cursor: pointer; 
-                                        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); 
-                                        font-family: inherit;
-                                        box-shadow: 0 4px 14px 0 ${popupConfig.proceedButtonShadow};
-                                        letter-spacing: 0.02em;
-                                        min-width: 140px;
-                                        position: relative;
-                                        overflow: hidden;
-                                    " 
-                                    onmouseover="
-                                        this.style.transform='translateY(-2px)'; 
-                                        this.style.boxShadow='0 8px 25px 0 ${popupConfig.proceedButtonShadowHover}';
-                                        this.style.background='${popupConfig.proceedButtonGradientHover}';
-                                    " 
-                                    onmouseout="
-                                        this.style.transform='translateY(0)'; 
-                                        this.style.boxShadow='0 4px 14px 0 ${popupConfig.proceedButtonShadow}';
-                                        this.style.background='${popupConfig.proceedButtonGradient}';
-                                    "
-                                    onmousedown="this.style.transform='translateY(0) scale(0.98)';"
-                                    onmouseup="this.style.transform='translateY(-2px) scale(1)';">
-                                        <span style="position: relative; z-index: 2;">Place Order Anyway</span>
-                                    </button>
-                                ` : ''}
-                                
-                                
-                            </div>
-                        </div>
-                    </div>
-                `;
-                
-                // Remove existing popup
-                $('#clear-out-popup').remove();
-                // Append new popup
-                $('body').append(popupContent);
-                
-                // Animate in with enhanced timing
-                setTimeout(function() {
-                    $('#clear-out-popup').css('opacity', '1');
-                    $('#clear-out-popup > div').css({
-                        'transform': 'scale(1) translateY(0)',
-                        'box-shadow': `0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 0 1px ${popupConfig.shadowColor}, 0 10px 25px -5px ${popupConfig.shadowColor}`
-                    });
-                }, 50);
-                
-                // Add closing functionality
-                $('#clear-out-close-btn').on('click', closePopup);
-                
-                // Add proceed functionality (for regular stock warnings)
-                if (buttonActions.showProceed) {
-                    $('#clear-out-proceed-btn').on('click', function() {
-                        closePopup();
-                        // Proceed with the original order
-                        originalAction(paymentData, messageContainer)
-                            .done(deferred.resolve)
-                            .fail(function(error) {
-                                console.error('Place order failed after stock warning:', error);
-                                deferred.reject();
-                            });
-                    });
-                }
-                
-                $('#clear-out-popup').on('click', function(e) {
-                    if (e.target === this) {
-                        closePopup();
+                    } catch (e) {
+                        console.warn('Error removing DOM element:', e);
                     }
                 });
-                $(document).on('keydown.clearOutModal', function(e) {
-                    if (e.keyCode === 27) {
-                        closePopup();
-                    }
+                this.domElements.clear();
+
+                var $context = $('.checkout-container, body');
+                $context.off(this.eventNamespace);
+
+                $('#' + CONFIG.popupId).remove();
+                
+                var $storeSelect = $('#osc_order_comment');
+                $storeSelect.off('change' + this.eventNamespace);
+                
+            } catch (error) {
+                console.error('Error during resource cleanup:', error);
+            }
+        }
+    };
+
+    /**
+     * Popup configuration factory
+     */
+    var PopupConfigFactory = {
+        create: function(validation) {
+            var baseConfig = {
+                id: CONFIG.popupId,
+                maxHeight: CONFIG.maxPopupHeight,
+                maxWidth: CONFIG.maxPopupWidth
+            };
+
+            switch (validation.reason) {
+                case 'delivery_not_allowed':
+                    return this._createDeliveryConfig(baseConfig, validation);
+                case 'insufficient_stock':
+                    return this._createStockConfig(baseConfig, validation);
+                case 'clearout_insufficient_stock':
+                    return this._createClearOutStockConfig(baseConfig, validation);
+                case 'regular_stock_warning':
+                    return this._createWarningConfig(baseConfig, validation);
+                default:
+                    return this._createErrorConfig(baseConfig, validation);
+            }
+        },
+
+        _createDeliveryConfig: function(base, validation) {
+            return Object.assign(base, {
+                theme: 'teal',
+                title: 'Clear Out Notice',
+                subtitle: 'Collection required for these items',
+                icon: 'truck',
+                message: '<strong>Please Note:</strong> Clear out products are available for in-store collection only. Please select <strong>Click & Collect</strong> to continue with your order.',
+                showProceed: false,
+                buttonText: 'Understood'
+            });
+        },
+
+        _createStockConfig: function(base, validation) {
+            var storeName = validation.storeDetails && validation.storeDetails.storeName 
+                ? validation.storeDetails.storeName.replace('Gelmar ', '') 
+                : 'your selected store';
+            return Object.assign(base, {
+                theme: 'teal',
+                title: 'Stock Unavailable',
+                subtitle: 'Insufficient inventory for these items',
+                icon: 'warning',
+                message: '<strong>Stock Alert:</strong> Some clear-out items exceed available stock at <strong>' + SecurityUtils.escapeHtml(storeName) + '</strong>. Please adjust quantities or select a different store.',
+                showProceed: false,
+                buttonText: 'Understood'
+            });
+        },
+
+        _createClearOutStockConfig: function(base, validation) {
+            var storeName = validation.storeDetails && validation.storeDetails.storeName 
+                ? validation.storeDetails.storeName.replace('Gelmar ', '') 
+                : 'your selected store';
+            return Object.assign(base, {
+                theme: 'teal',
+                title: 'Stock Unavailable',
+                subtitle: 'Insufficient inventory for clear-out products',
+                icon: 'warning',
+                message: '<strong>Stock Alert:</strong> Some clear-out items exceed available stock at <strong>' + SecurityUtils.escapeHtml(storeName) + '</strong>. Please adjust quantities or select a different store.',
+                showProceed: false,
+                buttonText: 'Understood',
+                showStoreAvailability: true
+            });
+        },
+
+        _createWarningConfig: function(base, validation) {
+            var storeName = validation.storeDetails && validation.storeDetails.storeName 
+                ? validation.storeDetails.storeName.replace('Gelmar ', '') 
+                : 'your selected store';
+            return Object.assign(base, {
+                theme: 'teal',
+                title: 'Stock Notice',
+                subtitle: 'Limited availability at selected store',
+                icon: 'info',
+                message: '<strong>Please note:</strong> The following items are not available in sufficient quantities at ' + SecurityUtils.escapeHtml(storeName) + '. Your order should take <strong>3-5 business days.</strong>',
+                showProceed: true,
+                buttonText: 'Go Back',
+                proceedText: 'Place Order Anyway'
+            });
+        },
+
+        _createErrorConfig: function(base, validation) {
+            return Object.assign(base, {
+                theme: 'red',
+                title: 'Order Error',
+                subtitle: 'Unable to process your order',
+                icon: 'error',
+                message: '<strong>Error:</strong> ' + SecurityUtils.escapeHtml(validation.message || 'There was an issue processing your order.'),
+                showProceed: false,
+                buttonText: 'Understood'
+            });
+        }
+    };
+
+    /**
+     * DOM Builder - secure DOM element creation with tracking
+     */
+    var DOMBuilder = {
+        createElement: function(tag, content, attributes, isHtml) {
+            var element = document.createElement(tag);
+            ResourceManager.addDOMElement(element);
+            
+            if (content) {
+                if (isHtml) {
+                    element.innerHTML = content;
+                } else {
+                    element.textContent = content;
+                }
+            }
+            
+            if (attributes) {
+                if (attributes.class) {
+                    element.className = attributes.class;
+                    delete attributes.class;
+                }
+                
+                Object.keys(attributes).forEach(function(key) {
+                    element.setAttribute(key, attributes[key]);
                 });
             }
+            
+            return element;
+        },
 
-            /**
-             * Get button configuration based on validation type
-             */
-            function getButtonActions(validation) {
-                if (validation.reason === 'regular_stock_warning') {
-                    return {
-                        showProceed: true,
-                        closeButtonText: 'Go Back'
-                    };
-                } else {
-                    return {
-                        showProceed: false,
-                        closeButtonText: 'Understood'
-                    };
+        createItemList: function(items, config) {
+            var container = this.createElement('div');
+            
+            items.forEach(function(item, index) {
+                var itemElement = DOMBuilder._createItemElement(item, config.theme);
+                container.appendChild(itemElement);
+            });
+            
+            return container;
+        },
+
+        _createItemElement: function(item, theme) {
+            var itemDiv = this.createElement('div', null, {
+                class: 'clear-out-item' + (theme === 'red' ? ' theme-red' : '')
+            });
+
+            var bullet = this.createElement('div', null, {
+                class: 'bullet'
+            });
+
+            var contentDiv = this.createElement('div', null, {
+                class: 'item-content'
+            });
+            
+            var nameDiv = this.createElement('div', SecurityUtils.escapeHtml(item.name), {
+                class: 'item-name'
+            });
+            
+            var detailText = 'SKU: ' + SecurityUtils.escapeHtml(item.sku);
+            if (item.requestedQty !== undefined) {
+                detailText += ' • Order Qty: ' + SecurityUtils.sanitizeNumber(item.requestedQty);
+            }
+            if (item.availableQty !== undefined) {
+                detailText += ' • Available Qty: ' + SecurityUtils.sanitizeNumber(item.availableQty);
+            }
+            
+            var detailDiv = this.createElement('div', detailText, {
+                class: 'item-details'
+            });
+
+            contentDiv.appendChild(nameDiv);
+            contentDiv.appendChild(detailDiv);
+            itemDiv.appendChild(bullet);
+            itemDiv.appendChild(contentDiv);
+
+            return itemDiv;
+        }
+    };
+
+    /**
+     * Enhanced Popup Manager with proper lifecycle management
+     */
+    var PopupManager = {
+        currentPopup: null,
+        proceedCallback: null,
+        closeCallback: null,
+        isActive: false,
+
+        show: function(validation) {
+            if (this.isActive) {
+                this.hide();
+            }
+            
+            var config = PopupConfigFactory.create(validation);
+            var popup = this._createPopup(config, validation);
+            
+            this.currentPopup = popup;
+            this.isActive = true;
+            document.body.appendChild(popup);
+            
+            var timeoutId = ResourceManager.addTimeout(setTimeout(function() {
+                if (PopupManager.currentPopup) {
+                    popup.classList.add('active');
+                }
+            }, 50), 'popup_show_animation');
+            
+            this._attachEventListeners(config, validation);
+        },
+
+        hide: function() {
+            if (!this.currentPopup || !this.isActive) {
+                return;
+            }
+
+            var popup = this.currentPopup;
+            this.isActive = false;
+            
+            popup.classList.remove('active');
+
+            var timeoutId = ResourceManager.addTimeout(setTimeout(function() {
+                if (popup && popup.parentNode) {
+                    popup.parentNode.removeChild(popup);
+                }
+                PopupManager._focusOrderComment();
+                PopupManager.currentPopup = null;
+                PopupManager.proceedCallback = null;
+                PopupManager.closeCallback = null;
+            }, CONFIG.animationDuration), 'popup_hide_animation');
+        },
+
+        _createPopup: function(config, validation) {
+            var popup = DOMBuilder.createElement('div', null, {
+                id: config.id,
+                class: 'gelmar-popup-overlay'
+            });
+
+            var content = this._createPopupContent(config, validation);
+            popup.appendChild(content);
+
+            return popup;
+        },
+
+        _createPopupContent: function(config, validation) {
+            var content = DOMBuilder.createElement('div', null, {
+                class: 'gelmar-popup-content'
+            });
+
+            content.appendChild(this._createHeader(config));
+            content.appendChild(this._createBody(config, validation));
+            content.appendChild(this._createFooter(config));
+
+            return content;
+        },
+
+        _createHeader: function(config) {
+            var header = DOMBuilder.createElement('div', null, {
+                class: 'gelmar-popup-header' + (config.theme === 'red' ? ' theme-red' : '')
+            });
+
+            var iconContainer = DOMBuilder.createElement('div');
+
+            var iconBox = DOMBuilder.createElement('div', this._getIcon(config.icon), {
+                class: 'icon-container'
+            }, true);
+
+            var textContainer = DOMBuilder.createElement('div');
+            
+            var title = DOMBuilder.createElement('h3', config.title);
+            var subtitle = DOMBuilder.createElement('p', config.subtitle);
+
+            textContainer.appendChild(title);
+            textContainer.appendChild(subtitle);
+            iconContainer.appendChild(iconBox);
+            iconContainer.appendChild(textContainer);
+            header.appendChild(iconContainer);
+
+            return header;
+        },
+
+        _createBody: function(config, validation) {
+            var body = DOMBuilder.createElement('div', null, {
+                class: 'gelmar-popup-body'
+            });
+
+            var notice = this._createNotice(config);
+            body.appendChild(notice);
+
+            var itemsSection = this._createItemsSection(config, validation);
+            body.appendChild(itemsSection);
+
+            if (config.showStoreAvailability && validation.stockDetails) {
+                var storeSection = this._createStoreAvailabilitySection(validation.stockDetails);
+                if (storeSection) {
+                    body.appendChild(storeSection);
                 }
             }
 
-            /**
-             * Get popup configuration based on validation reason
-             */
-            function getPopupConfig(validation) {
-                if (validation.reason === 'delivery_not_allowed') {
-                    return {
-                        // Delivery error styling (teal/cyan theme)
-                        headerGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 25%, #0099a8 100%)',
-                        headerIcon: '<svg width="34" height="34" fill="#ffffffff" viewBox="0 0 640 640"><path d="M53.5 245.1L110.3 131.4C121.2 109.7 143.3 96 167.6 96L472.5 96C496.7 96 518.9 109.7 529.7 131.4L586.5 245.1C590.1 252.3 592 260.2 592 268.3C592 295.6 570.8 318 544 319.9L544 512C544 529.7 529.7 544 512 544C494.3 544 480 529.7 480 512L480 320L384 320L384 496C384 522.5 362.5 544 336 544L144 544C117.5 544 96 522.5 96 496L96 319.9C69.2 318 48 295.6 48 268.3C48 260.3 49.9 252.3 53.5 245.1zM160 320L160 432C160 440.8 167.2 448 176 448L304 448C312.8 448 320 440.8 320 432L320 320L160 320z"/></svg>',
-                        title: 'Clear Out Notice',
-                        subtitle: 'Collection required for these items',
-                        noticeBg: 'linear-gradient(135deg, #f0fdff 0%, #e6ffff 100%)',
-                        noticeBorder: '#b3f0ff',
-                        accentGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        noticeIcon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0099a8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>',
-                        noticeMessage: '<strong style="color: #0099a8;">Please Note:</strong> Clear out products are available for in-store collection only. Please select <strong>Click & Collect</strong> to continue with your order, or remove these items from your basket to proceed with delivery.',
-                        listIcon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0099a8" stroke-width="2" style="margin-right: 8px;"><path d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9z"/></svg>',
-                        listTitle: 'Clear Out Products',
-                        listBg: 'linear-gradient(135deg, #f0fdff 0%, #e6ffff 100%)',
-                        listBorder: '#e5f3f4',
-                        itemBorderColor: '#b3f0ff',
-                        itemHoverBg: '#f8fdfd',
-                        itemHoverBorder: '#0099a8',
-                        bulletGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        buttonGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        buttonGradientHover: 'linear-gradient(135deg, #008a99 0%, #00a3b8 100%)',
-                        buttonShadow: 'rgba(0, 153, 168, 0.3)',
-                        buttonShadowHover: 'rgba(0, 153, 168, 0.4)',
-                        shadowColor: 'rgba(0, 153, 168, 0.1)'
-                    };
-                } else if (validation.reason === 'insufficient_stock') {
-                    // Clear-out products insufficient stock (blocks order)
-                    var storeName = (validation.storeDetails && validation.storeDetails.storeName && validation.storeDetails.storeName !== '') ? validation.storeDetails.storeName.replace('Gelmar ', '') : 'your selected store';
-                    
-                    return {
-                        headerGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 25%, #0099a8 100%)',
-                        headerIcon: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
-                        title: 'Stock Unavailable',
-                        subtitle: 'Insufficient inventory for these items',
-                        noticeBg: 'linear-gradient(135deg, #f0fdff 0%, #e6ffff 100%)',
-                        noticeBorder: '#b3f0ff',
-                        accentGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        noticeIcon: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0099a8" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27,6.96 12,12.01 20.73,6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
-                        noticeMessage: `<strong style="color: #0099a8;">Stock Alert:</strong> Some items in your basket exceed available stock at ${storeName}. To proceed with your order, please adjust the quantities or remove these items.`,
-                        listIcon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0099a8" stroke-width="2" style="margin-right: 8px;"><path d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9z"/><line x1="9" y1="13" x2="15" y2="19"/><line x1="15" y1="13" x2="9" y2="19"/></svg>',
-                        listTitle: 'Out of Stock Products',
-                        listBg: 'linear-gradient(135deg, #f0fdff 0%, #e6ffff 100%)',
-                        listBorder: '#e5f3f4',
-                        itemBorderColor: '#b3f0ff',
-                        itemHoverBg: '#f8fdfd',
-                        itemHoverBorder: '#0099a8',
-                        bulletGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        buttonGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        buttonGradientHover: 'linear-gradient(135deg, #008a99 0%, #00a3b8 100%)',
-                        buttonShadow: 'rgba(0, 153, 168, 0.3)',
-                        buttonShadowHover: 'rgba(0, 153, 168, 0.4)',
-                        shadowColor: 'rgba(0, 153, 168, 0.1)',
-                        storeListBg: 'linear-gradient(135deg, #f8fffe 0%, #f0fdfb 100%)',
-                        storeListBorder: '#e6f7f3'
-                    };
-                } else if (validation.reason === 'regular_stock_warning') {
-                    // Regular products stock warning (allows order with warning)
-                    var storeName = (validation.storeDetails && validation.storeDetails.storeName && validation.storeDetails.storeName !== '') ? validation.storeDetails.storeName.replace('Gelmar ', '') : 'your selected store';
-                    
-                    return {
-                        headerGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 25%, #0099a8 100%)',
-                        headerIcon: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>',
-                        title: 'Stock Notice',
-                        subtitle: 'Limited availability at selected store',
-                        noticeBg: 'linear-gradient(135deg, #f0fdff 0%, #e6ffff 100%)',
-                        noticeBorder: '#b3f0ff',
-                        accentGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        noticeIcon: '<svg width="22" height="22" fill="#0099a8" viewBox="0 0 640 640" style="margin-right: 8px;"><path d="M264 112L376 112C380.4 112 384 115.6 384 120L384 160L256 160L256 120C256 115.6 259.6 112 264 112zM208 120L208 160L128 160C92.7 160 64 188.7 64 224L64 320L369 320C402.8 290.1 447.3 272 496 272C524.6 272 551.6 278.2 576 289.4L576 224C576 188.7 547.3 160 512 160L432 160L432 120C432 89.1 406.9 64 376 64L264 64C233.1 64 208 89.1 208 120zM288 416C270.3 416 256 401.7 256 384L256 368L64 368L64 480C64 515.3 92.7 544 128 544L321.4 544C310.2 519.6 304 492.6 304 464C304 447.4 306.1 431.3 310 416L288 416zM640 464C640 384.5 575.5 320 496 320C416.5 320 352 384.5 352 464C352 543.5 416.5 608 496 608C575.5 608 640 543.5 640 464zM496 384C504.8 384 512 391.2 512 400L512 448L544 448C552.8 448 560 455.2 560 464C560 472.8 552.8 480 544 480L496 480C487.2 480 480 472.8 480 464L480 400C480 391.2 487.2 384 496 384z"/></svg>',
-                        noticeMessage: `<strong style="color: #0099a8;">Please note:</strong> The following item(s) are not available in sufficient quantities at ${storeName}. You can still place your order but there may be a slight delay as we will fulfill these items from our warehouse. Your order should take <strong>3-5 business days.</strong>`,
-                        listIcon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0099a8" stroke-width="2" style="margin-right: 8px;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27,6.96 12,12.01 20.73,6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
-                        listTitle: 'Items with Limited Stock',
-                        listBg: 'linear-gradient(135deg, #f0fdff 0%, #e6ffff 100%)',
-                        listBorder: '#e5f3f4',
-                        itemBorderColor: '#b3f0ff',
-                        itemHoverBg: '#fffdf7',
-                        itemHoverBorder: '#0099a8',
-                        bulletGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        buttonGradient: 'linear-gradient(135deg, #303030ff 0%, #838383ff 100%)',
-                        buttonGradientHover: 'linear-gradient(135deg, #008a99 0%, #00a3b8 100%)',
-                        buttonShadow: 'rgba(0, 153, 168, 0.3)',
-                        buttonShadowHover: 'rgba(0, 153, 168, 0.4)',
-                        proceedButtonGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        proceedButtonGradientHover: 'linear-gradient(135deg, #008a99 0%, #00a3b8 100%)',
-                        proceedButtonShadow: 'rgba(0, 153, 168, 0.3)',
-                        proceedButtonShadowHover: 'rgba(0, 153, 168, 0.4)',
-                        shadowColor: 'rgba(0, 153, 168, 0.1)'
-                    };
-                } else if (validation.reason === 'insufficient_stock') {
-                    // Clear-out products insufficient stock (blocks order)
-                    var storeName = (validation.storeDetails && validation.storeDetails.storeName && validation.storeDetails.storeName !== '') ? validation.storeDetails.storeName.replace('Gelmar ', '') : 'your selected store';
-                    
-                    return {
-                        headerGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 25%, #0099a8 100%)',
-                        headerIcon: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
-                        title: 'Stock Unavailable',
-                        subtitle: 'Insufficient inventory for these items',
-                        noticeBg: 'linear-gradient(135deg, #f0fdff 0%, #e6ffff 100%)',
-                        noticeBorder: '#b3f0ff',
-                        accentGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        noticeIcon: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0099a8" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27,6.96 12,12.01 20.73,6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
-                        noticeMessage: `<strong style="color: #0099a8;">Stock Alert:</strong> Some clear out items in your basket exceed available stock at ${storeName}. To proceed with your order, please adjust the quantities or select a different store.`,
-                        listIcon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0099a8" stroke-width="2" style="margin-right: 8px;"><path d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9z"/><line x1="9" y1="13" x2="15" y2="19"/><line x1="15" y1="13" x2="9" y2="19"/></svg>',
-                        listTitle: 'Out of Stock Clear Out Products',
-                        listBg: 'linear-gradient(135deg, #f0fdff 0%, #e6ffff 100%)',
-                        listBorder: '#e5f3f4',
-                        itemBorderColor: '#b3f0ff',
-                        itemHoverBg: '#f8fdfd',
-                        itemHoverBorder: '#0099a8',
-                        bulletGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        buttonGradient: 'linear-gradient(135deg, #0099a8 0%, #00b8cc 100%)',
-                        buttonGradientHover: 'linear-gradient(135deg, #008a99 0%, #00a3b8 100%)',
-                        buttonShadow: 'rgba(0, 153, 168, 0.3)',
-                        buttonShadowHover: 'rgba(0, 153, 168, 0.4)',
-                        shadowColor: 'rgba(0, 153, 168, 0.1)',
-                        storeListBg: 'linear-gradient(135deg, #f8fffe 0%, #f0fdfb 100%)',
-                        storeListBorder: '#e6f7f3'
-                    };
-                } else {
-                    // Default/generic error styling (red theme)
-                    return {
-                        headerGradient: 'linear-gradient(135deg, #dc2626 0%, #ef4444 25%, #dc2626 100%)',
-                        headerIcon: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
-                        title: 'Order Error',
-                        subtitle: 'Unable to process your order',
-                        noticeBg: 'linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)',
-                        noticeBorder: '#fecaca',
-                        accentGradient: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)',
-                        noticeIcon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
-                        noticeMessage: `<strong style="color: #dc2626;">Error:</strong> ${validation.message || 'There was an issue processing your order. Please review the items below and try again.'}`,
-                        listIcon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" style="margin-right: 8px;"><path d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9z"/></svg>',
-                        listTitle: 'Affected Products',
-                        listBg: 'linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)',
-                        listBorder: '#fecaca',
-                        itemBorderColor: '#fecaca',
-                        itemHoverBg: '#fef9f9',
-                        itemHoverBorder: '#dc2626',
-                        bulletGradient: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)',
-                        buttonGradient: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)',
-                        buttonGradientHover: 'linear-gradient(135deg, #b91c1c 0%, #dc2626 100%)',
-                        buttonShadow: 'rgba(220, 38, 38, 0.3)',
-                        buttonShadowHover: 'rgba(220, 38, 38, 0.4)',
-                        shadowColor: 'rgba(220, 38, 38, 0.1)'
-                    };
-                }
+            return body;
+        },
+
+        _createNotice: function(config) {
+            var notice = DOMBuilder.createElement('div', null, {
+                class: 'gelmar-popup-notice' + (config.theme === 'red' ? ' theme-red' : '')
+            });
+
+            var content = DOMBuilder.createElement('div');
+
+            var icon = DOMBuilder.createElement('div', this._getNoticeIcon(), {
+                class: 'notice-icon'
+            }, true);
+
+            var message = DOMBuilder.createElement('p', config.message, {}, true);
+
+            content.appendChild(icon);
+            content.appendChild(message);
+            notice.appendChild(content);
+
+            return notice;
+        },
+
+        _createItemsSection: function(config, validation) {
+            var section = DOMBuilder.createElement('div', null, {
+                class: 'gelmar-popup-items-section' + (config.theme === 'red' ? ' theme-red' : '')
+            });
+
+            var title = DOMBuilder.createElement('h4', null);
+            var listIcon = DOMBuilder.createElement('span', this._getListIcon(), {}, true);
+            var titleText = document.createTextNode('Affected Products');
+            title.appendChild(listIcon);
+            title.appendChild(titleText);
+
+            var container = DOMBuilder.createElement('div');
+
+            var items = this._getItemsFromValidation(validation);
+            if (items.length > 0) {
+                var itemList = DOMBuilder.createItemList(items, config);
+                container.appendChild(itemList);
+            } else {
+                var emptyMessage = DOMBuilder.createElement('div', 'Unable to identify specific products', {
+                    style: 'background: #fff5f5; border: 1px solid #fed7d7; border-radius: 8px; padding: 12px 16px; color: #c53030; text-align: center;'
+                });
+                container.appendChild(emptyMessage);
             }
 
-            /**
-             * Close popup with animation
-             */
-            function closePopup() {
-                $('#clear-out-popup').css('opacity', '0');
-                $('#clear-out-popup > div').css('transform', 'scale(0.85) translateY(20px)');
+            section.appendChild(title);
+            section.appendChild(container);
+            return section;
+        },
+
+        _createFooter: function(config) {
+            var footer = DOMBuilder.createElement('div', null, {
+                class: 'gelmar-popup-footer' + (config.showProceed ? ' has-proceed' : '')
+            });
+
+            var closeButton = this._createButton(config.buttonText, 'close', false, config.theme);
+            footer.appendChild(closeButton);
+
+            if (config.showProceed) {
+                var proceedButton = this._createButton(config.proceedText, 'proceed', true, config.theme);
+                footer.appendChild(proceedButton);
+            }
+
+            return footer;
+        },
+
+        _createButton: function(text, type, isPrimary, theme) {
+            var buttonClass = 'gelmar-popup-button popup-button-' + type;
+            if (theme === 'red' && type === 'close') {
+                buttonClass += ' theme-red';
+            }
+            
+            var button = DOMBuilder.createElement('button', text, {
+                class: buttonClass
+            });
+
+            return button;
+        },
+
+        _attachEventListeners: function(config, validation) {
+            var popup = this.currentPopup;
+            if (!popup) return;
+            
+            var $popup = $(popup);
+            
+            $popup.off(CONFIG.eventNamespace);
+            
+            $popup.on('click' + CONFIG.eventNamespace, '.popup-button-close', function() {
+                PopupManager.hide();
+                if (PopupManager.closeCallback) {
+                    PopupManager.closeCallback();
+                }
+            });
+
+            $popup.on('click' + CONFIG.eventNamespace, '.popup-button-proceed', function() {
+                PopupManager.hide();
+                if (PopupManager.proceedCallback) {
+                    PopupManager.proceedCallback();
+                }
+            });
+
+            $popup.on('click' + CONFIG.eventNamespace, function(e) {
+                if (e.target === popup) {
+                    PopupManager.hide();
+                    if (PopupManager.closeCallback) {
+                        PopupManager.closeCallback();
+                    }
+                }
+            });
+
+            var $checkoutContainer = $('.checkout-container, .opc-wrapper');
+            $checkoutContainer.off('keydown' + CONFIG.eventNamespace + '.popup');
+            $checkoutContainer.on('keydown' + CONFIG.eventNamespace + '.popup', function(e) {
+                if (e.keyCode === 27 && PopupManager.isActive) {
+                    PopupManager.hide();
+                    if (PopupManager.closeCallback) {
+                        PopupManager.closeCallback();
+                    }
+                    e.stopPropagation();
+                }
+            });
+        },
+
+        _focusOrderComment: function() {
+            var timeoutId = ResourceManager.addTimeout(setTimeout(function() {
+                var orderComment = $('#osc_order_comment');
+                if (orderComment.length) {
+                    orderComment.focus();
+                    $('html, body').animate({ 
+                        scrollTop: orderComment.offset().top - 100 
+                    }, CONFIG.scrollSpeed);
+                }
+            }, CONFIG.focusDelay), 'focus_order_comment');
+        },
+
+        _getItemsFromValidation: function(validation) {
+            return validation.stockDetails || validation.clearOutItems || [];
+        },
+
+        _createStoreAvailabilitySection: function(stockDetails) {
+            if (!stockDetails || !Array.isArray(stockDetails)) {
+                return null;
+            }
+
+            var itemsWithStores = stockDetails.filter(function(item) {
+                return item.availableStores && Array.isArray(item.availableStores) && item.availableStores.length > 0;
+            });
+
+            if (itemsWithStores.length === 0) {
+                return null;
+            }
+
+            var section = DOMBuilder.createElement('div', null, {
+                class: 'gelmar-store-availability-section'
+            });
+
+            var titleContainer = DOMBuilder.createElement('h4');
+
+            var locationIcon = DOMBuilder.createElement('span', this._getLocationIcon(), {}, true);
+            var titleText = document.createTextNode('Available at Other Locations');
+            titleContainer.appendChild(locationIcon);
+            titleContainer.appendChild(titleText);
+
+            var container = DOMBuilder.createElement('div');
+
+            itemsWithStores.forEach(function(item) {
+                var itemContainer = DOMBuilder.createElement('div', null, {
+                    class: 'store-item-container'
+                });
+
+                var itemName = DOMBuilder.createElement('div', null, {
+                    class: 'store-item-name'
+                });
+
+                var bullet = DOMBuilder.createElement('div', null, {
+                    class: 'bullet'
+                });
+
+                var nameText = document.createTextNode(SecurityUtils.escapeHtml(item.name));
+                itemName.appendChild(bullet);
+                itemName.appendChild(nameText);
+
+                var storesContainer = DOMBuilder.createElement('div', null, {
+                    class: 'stores-container'
+                });
+
+                item.availableStores.forEach(function(store) {
+                    var storeTag = DOMBuilder.createElement('span', SecurityUtils.escapeHtml(store), {
+                        class: 'gelmar-store-tag'
+                    });
+
+                    storesContainer.appendChild(storeTag);
+                });
+
+                itemContainer.appendChild(itemName);
+                itemContainer.appendChild(storesContainer);
+                container.appendChild(itemContainer);
+            });
+
+            section.appendChild(titleContainer);
+            section.appendChild(container);
+            return section;
+        },
+
+        _getIcon: function(type) {
+            var icons = {
+                truck: '<svg width="34" height="34" fill="#ffffff" viewBox="0 0 640 640"><path d="M53.5 245.1L110.3 131.4C121.2 109.7 143.3 96 167.6 96L472.5 96C496.7 96 518.9 109.7 529.7 131.4L586.5 245.1C590.1 252.3 592 260.2 592 268.3C592 295.6 570.8 318 544 319.9L544 512C544 529.7 529.7 544 512 544C494.3 544 480 529.7 480 512L480 320L384 320L384 496C384 522.5 362.5 544 336 544L144 544C117.5 544 96 522.5 96 496L96 319.9C69.2 318 48 295.6 48 268.3C48 260.3 49.9 252.3 53.5 245.1zM160 320L160 432C160 440.8 167.2 448 176 448L304 448C312.8 448 320 440.8 320 432L320 320L160 320z"/></svg>',
+                warning: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+                info: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>',
+                error: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>'
+            };
+            return icons[type] || icons.info;
+        },
+
+        _getNoticeIcon: function() {
+            return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0099a8" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>';
+        },
+
+        _getListIcon: function() {
+            return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0099a8" stroke-width="2" style="margin-right: 8px;"><path d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9z"/></svg>';
+        },
+
+        _getLocationIcon: function() {
+            return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0099a8" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+        }
+    };
+
+    /**
+     * Synchronous pre-validation that BLOCKS immediately
+     */
+    function preValidateOrder() {
+        var shippingMethod = quote.shippingMethod();
+        var currentMethod = shippingMethod ? shippingMethod.carrier_code + '_' + shippingMethod.method_code : null;
+
+        if (currentMethod === CONFIG.clickCollectMethodCode) {
+            var $storeSelect = $('#osc_order_comment');
+            if (!$storeSelect.val() || $storeSelect.val().trim() === '') {
+                messageList.clear();
+                messageList.addErrorMessage({
+                    message: 'Please select a Click-n-Collect store before placing your order.'
+                });
+                
+                $('html, body').animate({ scrollTop: 0 }, CONFIG.scrollSpeed);
                 setTimeout(function() {
-                    $('#clear-out-popup').remove();
-                    $(document).off('keydown.clearOutModal');
-                    $('#osc_order_comment').focus();
-                    $('html, body').animate({ scrollTop: $('#osc_order_comment').offset().top - 100 }, 500);
-                }, 400);
+                    if ($storeSelect.length && $storeSelect.is(':visible')) {
+                        $storeSelect.focus();
+                    }
+                }, CONFIG.focusDelay);
+                
+                return false;
             }
+        }
+        
+        return true;
+    }
+
+    /**
+     * Main mixin
+     */
+    return function (placeOrderAction) {
+        if (!ModuleState.canInitialize()) {
+            return placeOrderAction;
+        }
+
+        ModuleState.markInitialized();
+
+        quote.shippingMethod.subscribe(function() {
+            ModuleState.clearValidationCache();
+            console.log('Gelmar: Shipping method changed, cleared validation cache');
+        });
+
+        quote.totals.subscribe(function() {
+            ModuleState.clearValidationCache();
+            console.log('Gelmar: Cart totals changed, cleared validation cache');
+        });
+
+        var $storeSelect = $('#osc_order_comment');
+        $storeSelect.on('change' + CONFIG.eventNamespace, function() {
+            ModuleState.clearValidationCache();
+            console.log('Gelmar: Store changed, cleared validation cache');
+        });
+
+        return wrapper.wrap(placeOrderAction, function (originalAction, paymentData, messageContainer) {
+            var isPayflex = quote.paymentMethod() && quote.paymentMethod().method === 'mr_partpay';
+            var $payflexButton = $('button[data-bind*="mr_partpay"]');
+            var masterDeferred = $.Deferred();
+
+            if (isPayflex && $payflexButton.length) {
+                $payflexButton.prop('disabled', true).addClass('disabled');
+            }
+
+            if (isPayflex && window.event) {
+                window.event.stopImmediatePropagation();
+                window.event.preventDefault();
+            }
+
+            if (!preValidateOrder()) {
+                if (isPayflex && $payflexButton.length) {
+                    $payflexButton.prop('disabled', false).removeClass('disabled');
+                }
+                $('body').trigger('processStop');
+                return masterDeferred.reject({ 
+                    message: 'Store selection required',
+                    preventRetry: true 
+                }).promise();
+            }
+
+            if (ModuleState.isValidating) {
+                console.warn('Gelmar: Validation in progress, blocking duplicate');
+                if (isPayflex && $payflexButton.length) {
+                    $payflexButton.prop('disabled', false).removeClass('disabled');
+                }
+                $('body').trigger('processStop');
+                return masterDeferred.reject({ 
+                    message: 'Processing...',
+                    preventRetry: true 
+                }).promise();
+            }
+
+            ModuleState.clearValidationCache();
+            console.log('Gelmar: Cleared validation cache -- forcing fresh validation');
+
+            ModuleState.isValidating = true;
+            $('body').trigger('processStart');
+
+            var validationTimeout = setTimeout(function() {
+                if (ModuleState.isValidating) {
+                    console.error('Gelmar: Validation timeout - proceeding anyway');
+                    ModuleState.isValidating = false;
+                    if (isPayflex && $payflexButton.length) {
+                        $payflexButton.prop('disabled', false).removeClass('disabled');
+                    }
+                    originalAction(paymentData, messageContainer)
+                        .done(function(result) {
+                            $('body').trigger('processStop');
+                            masterDeferred.resolve(result);
+                        })
+                        .fail(function(error) {
+                            $('body').trigger('processStop');
+                            masterDeferred.reject(error);
+                        });
+                }
+            }, 5000);
 
             clearOutValidation.validateClearOutProducts()
                 .then(function (validation) {
+                    clearTimeout(validationTimeout);
+                    ModuleState.isValidating = false;
+                    
+                    if (validation.allowed && !validation.warning) {
+                        ModuleState.setCachedValidation(validation);
+                    }
+
                     if (validation.allowed) {
-                        // Check if this is a warning (regular stock issues) that we should show before proceeding
                         if (validation.warning && validation.reason === 'regular_stock_warning') {
-                            console.log('Showing regular stock warning popup');
+                            $('body').trigger('processStop');
                             messageList.clear();
-                            createDynamicPopup(validation);
+                            
+                            PopupManager.proceedCallback = function() {
+                                $('body').trigger('processStart');
+                                originalAction(paymentData, messageContainer)
+                                    .done(function(result) {
+                                        $('body').trigger('processStop');
+                                        masterDeferred.resolve(result);
+                                    })
+                                    .fail(function(error) {
+                                        $('body').trigger('processStop');
+                                        if (isPayflex && $payflexButton.length) {
+                                            $payflexButton.prop('disabled', false).removeClass('disabled');
+                                        }
+                                        masterDeferred.reject(error);
+                                    });
+                            };
+                            
+                            PopupManager.closeCallback = function() {
+                                $('body').trigger('processStop');
+                                ModuleState.clearValidationCache();
+                                masterDeferred.reject({ 
+                                    message: 'User confirmation cancelled',
+                                    preventRetry: true,
+                                    silent: true
+                                });
+                            };
+                            
+                            PopupManager.show(validation);
+                            
                         } else {
-                            // No issues, proceed with order
                             originalAction(paymentData, messageContainer)
-                                .done(deferred.resolve)
+                                .done(function(result) {
+                                    $('body').trigger('processStop');
+                                    masterDeferred.resolve(result);
+                                })
                                 .fail(function(error) {
-                                    console.error('Place order failed:', error);
-                                    deferred.reject();
+                                    $('body').trigger('processStop');
+                                    if (isPayflex && $payflexButton.length) {
+                                        $payflexButton.prop('disabled', false).removeClass('disabled');
+                                    }
+                                    masterDeferred.reject(error);
                                 });
                         }
                     } else {
-                        // Order is blocked
+                        $('body').trigger('processStop');
                         messageList.clear();
                         
-                        if (validation.reason === 'delivery_not_allowed' || validation.reason === 'insufficient_stock') {
-                            createDynamicPopup(validation);
+                        if (validation.reason === 'delivery_not_allowed' || 
+                            validation.reason === 'insufficient_stock' ||
+                            validation.reason === 'clearout_insufficient_stock') {
+                            PopupManager.show(validation);
                         } else {
                             messageList.addErrorMessage({ message: validation.message });
-                            $('#osc_order_comment').focus();
-                            $('html, body').animate({ scrollTop: $('#osc_order_comment').offset().top - 100 }, 500);
+                            PopupManager._focusOrderComment();
                         }
-                        deferred.reject();
+                        
+                        if (isPayflex) {
+                            if (window.payflexWidget && typeof window.payflexWidget.reset === 'function') {
+                                window.payflexWidget.reset();
+                            }
+                            if ($payflexButton.length) {
+                                $payflexButton.prop('disabled', false).removeClass('disabled');
+                            }
+                        }
+                        
+                        masterDeferred.reject(Object.assign(validation, { 
+                            preventRetry: true,
+                            silent: false
+                        }));
                     }
                 })
                 .catch(function (error) {
-                    console.error('Validation failed with error:', error);
-                    messageList.clear();
-                    messageList.addErrorMessage({ message: 'Validation Error: Unable to validate products. Please try again or contact support.' });
-                    deferred.reject();
+                    clearTimeout(validationTimeout);
+                    ModuleState.isValidating = false;
+                    $('body').trigger('processStop');
+                    
+                    console.error('Validation error:', error);
+                    console.warn('Gelmar: Validation failed, proceeding anyway for safety');
+                    
+                    if (isPayflex && $payflexButton.length) {
+                        $payflexButton.prop('disabled', false).removeClass('disabled');
+                    }
+                    originalAction(paymentData, messageContainer)
+                        .done(function(result) {
+                            masterDeferred.resolve(result);
+                        })
+                        .fail(function(error) {
+                            $('body').trigger('processStop');
+                            masterDeferred.reject(error);
+                        });
                 });
 
-            return deferred.promise();
+            return masterDeferred.promise().always(function() {
+                ModuleState.isValidating = false;
+                if (isPayflex && $payflexButton.length) {
+                    $payflexButton.prop('disabled', false).removeClass('disabled');
+                }
+                $('body').trigger('processStop');
+            });
         });
     };
-}); 
+});

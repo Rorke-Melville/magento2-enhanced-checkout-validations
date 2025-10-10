@@ -1,14 +1,21 @@
+/**
+ * Gelmar Checkout Module - RequireJS Configuration
+ * 
+ * Author: Rorke Melville
+ * Lazy-loaded configuration to prevent interference with other modules
+ */
 var config = {
+    // Map module aliases - only load when explicitly requested
     map: {
         '*': {
-            'clearOutValidation': 'Gelmar_Checkout/js/view/validate-clear-out'
+            'gelmarClearOutValidation': 'Gelmar_Checkout/js/view/validate-clear-out'
         }
     },
-    deps: [
-        'clearOutValidation'
-    ],
+
+    // Configuration for mixins - only apply on checkout pages
     config: {
         mixins: {
+            // Only extend if we're actually on checkout
             'Magento_Checkout/js/view/shipping': {
                 'Gelmar_Checkout/js/view/shipping-mixin': true
             },

@@ -1,0 +1,527 @@
+/**
+ * Gelmar Checkout Popup Styles
+ * Enhanced styling for clear-out validation popups
+ * 
+ * Path: app/code/Gelmar/Checkout/view/frontend/web/css/gelmar-checkout.css
+ */
+
+/* ============================================
+   Popup Overlay
+   ============================================ */
+.gelmar-popup-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.gelmar-popup-overlay.active {
+    opacity: 1;
+}
+
+/* ============================================
+   Popup Content Container
+   ============================================ */
+.gelmar-popup-content {
+    background: #ffffff;
+    border-radius: 20px;
+    max-width: 520px;
+    width: 90%;
+    max-height: 90vh;
+    overflow: hidden;
+    box-shadow: 
+        0 25px 50px -12px rgba(0, 0, 0, 0.25),
+        0 0 0 1px rgba(0, 153, 168, 0.1),
+        0 10px 25px -5px rgba(0, 153, 168, 0.1);
+    transform: scale(0.85) translateY(20px);
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.gelmar-popup-overlay.active .gelmar-popup-content {
+    transform: scale(1) translateY(0);
+}
+
+/* ============================================
+   Header Section
+   ============================================ */
+.gelmar-popup-header {
+    background: linear-gradient(135deg, #0099a8 0%, #00b8cc 25%, #0099a8 100%);
+    padding: 24px 32px 20px;
+    position: relative;
+    overflow: hidden;
+}
+
+/* Header decorative elements */
+.gelmar-popup-header::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    right: -10%;
+    width: 120px;
+    height: 120px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 50%;
+    transform: rotate(45deg);
+}
+
+.gelmar-popup-header::after {
+    content: '';
+    position: absolute;
+    bottom: -20%;
+    left: -5%;
+    width: 80px;
+    height: 80px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 50%;
+}
+
+.gelmar-popup-header > div {
+    display: flex;
+    align-items: center;
+    position: relative;
+    z-index: 2;
+}
+
+.gelmar-popup-header .icon-container {
+    width: 56px;
+    height: 56px;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 16px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.gelmar-popup-header h3 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    color: white;
+    letter-spacing: -0.02em;
+}
+
+.gelmar-popup-header p {
+    margin: 4px 0 0 0;
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.9);
+    font-weight: 500;
+}
+
+/* ============================================
+   Body Section
+   ============================================ */
+.gelmar-popup-body {
+    padding: 32px;
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+/* Custom scrollbar */
+.gelmar-popup-body::-webkit-scrollbar {
+    width: 8px;
+}
+
+.gelmar-popup-body::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 10px;
+}
+
+.gelmar-popup-body::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 10px;
+}
+
+.gelmar-popup-body::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+/* ============================================
+   Notice Section
+   ============================================ */
+.gelmar-popup-notice {
+    background: linear-gradient(135deg, #f0fdff 0%, #e6ffff 100%);
+    border: 1px solid #b3f0ff;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 24px;
+    position: relative;
+    overflow: hidden;
+}
+
+.gelmar-popup-notice::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    background: linear-gradient(135deg, #0099a8 0%, #00b8cc 100%);
+}
+
+.gelmar-popup-notice > div {
+    display: flex;
+    align-items: flex-start;
+    margin-left: 16px;
+}
+
+.gelmar-popup-notice .notice-icon {
+    width: 20px;
+    height: 20px;
+    margin-right: 12px;
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+.gelmar-popup-notice p {
+    margin: 0;
+    font-size: 13px;
+    color: #1f2937;
+    line-height: 1.6;
+    font-weight: 500;
+}
+
+.gelmar-popup-notice strong {
+    color: #0099a8;
+}
+
+/* ============================================
+   Items Section
+   ============================================ */
+.gelmar-popup-items-section {
+    margin-bottom: 24px;
+}
+
+.gelmar-popup-items-section h4 {
+    margin: 0 0 16px 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: #374151;
+    display: flex;
+    align-items: center;
+}
+
+.gelmar-popup-items-section h4 svg {
+    margin-right: 8px;
+}
+
+.gelmar-popup-items-section > div:last-child {
+    background: linear-gradient(135deg, #f0fdff 0%, #e6ffff 100%);
+    border-radius: 12px;
+    padding: 16px;
+    border: 1px solid #e5f3f4;
+}
+
+/* Individual items */
+.clear-out-item {
+    background: #ffffff;
+    border: 1px solid #0099a8;
+    border-radius: 8px;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    transition: all 0.2s ease;
+}
+
+.clear-out-item:not(:last-child) {
+    margin-bottom: 8px;
+}
+
+.clear-out-item .bullet {
+    width: 8px;
+    height: 8px;
+    background: linear-gradient(135deg, #0099a8 0%, #00b8cc 100%);
+    border-radius: 50%;
+    margin-right: 12px;
+    flex-shrink: 0;
+}
+
+.clear-out-item .item-content {
+    flex: 1;
+}
+
+.clear-out-item .item-name {
+    font-weight: 600;
+    color: #1f2937;
+    font-size: 14px;
+    margin-bottom: 2px;
+}
+
+.clear-out-item .item-details {
+    font-size: 12px;
+    color: #6b7280;
+}
+
+/* ============================================
+   Store Availability Section
+   ============================================ */
+.gelmar-store-availability-section {
+    margin-bottom: 24px;
+}
+
+.gelmar-store-availability-section h4 {
+    margin: 0 0 16px 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: #374151;
+    display: flex;
+    align-items: center;
+}
+
+.gelmar-store-availability-section h4 svg {
+    margin-right: 8px;
+}
+
+.gelmar-store-availability-section > div:last-child {
+    background: linear-gradient(135deg, #f8fffe 0%, #f0fdfb 100%);
+    border-radius: 12px;
+    padding: 20px;
+    border: 1px solid #e6f7f3;
+}
+
+.store-item-container {
+    padding-bottom: 16px;
+    border-bottom: 1px solid #e6f7f3;
+}
+
+.store-item-container:not(:last-child) {
+    margin-bottom: 16px;
+}
+
+.store-item-container:last-child {
+    padding-bottom: 0;
+    margin-bottom: 0;
+    border-bottom: none;
+}
+
+.store-item-name {
+    font-weight: 600;
+    color: #1f2937;
+    font-size: 14px;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+}
+
+.store-item-name .bullet {
+    width: 6px;
+    height: 6px;
+    background: #0099a8;
+    border-radius: 50%;
+    margin-right: 8px;
+}
+
+.stores-container {
+    margin-left: 14px;
+}
+
+.gelmar-store-tag {
+    display: inline-block;
+    background: transparent;
+    color: #10b981;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    margin: 3px 6px 3px 0;
+    border: 1.5px solid #10b981;
+    transition: all 0.2s ease;
+    cursor: default;
+}
+
+.gelmar-store-tag:hover {
+    background: #10b981;
+    color: white;
+}
+
+/* ============================================
+   Footer Section
+   ============================================ */
+.gelmar-popup-footer {
+    background: #f9fafb;
+    padding: 24px 32px;
+    border-top: 1px solid #e5e7eb;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+}
+
+.gelmar-popup-footer.has-proceed {
+    justify-content: space-between;
+}
+
+/* ============================================
+   Buttons
+   ============================================ */
+.gelmar-popup-button {
+    color: white;
+    border: none;
+    padding: 14px 28px;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    font-family: inherit;
+    letter-spacing: 0.02em;
+    position: relative;
+    overflow: hidden;
+}
+
+.popup-button-close {
+    background: linear-gradient(135deg, #303030 0%, #838383 100%);
+    border: 1px solid #595959;
+    box-shadow: 0 4px 14px 0 rgba(48, 48, 48, 0.3);
+    min-width: 120px;
+}
+
+.popup-button-close:hover {
+    background: transparent;
+    border: 1px solid #000000;
+    color: #000000;
+    box-shadow: 0 8px 25px 0 rgba(0, 0, 0, 0.2);
+}
+
+.popup-button-close:active {
+    transform: translateY(0) scale(0.98);
+}
+
+.popup-button-proceed {
+    background: linear-gradient(135deg, #0099a8 0%, #00b8cc 100%);
+    box-shadow: 0 4px 14px 0 rgba(0, 153, 168, 0.3);
+    min-width: 140px;
+    border: 1px solid #0099a8;
+}
+
+.popup-button-proceed:hover {
+    background: transparent;
+    border: 1px solid #0099a8;
+    color: #0099a8;
+    transform: translateX(2px);
+    box-shadow: 0 8px 25px 0 rgba(0, 153, 168, 0.4);
+}
+
+.popup-button-proceed:active {
+    transform: translateY(0) scale(0.98);
+}
+
+/* ============================================
+   Error Theme Variants
+   ============================================ */
+.gelmar-popup-header.theme-red {
+    background: linear-gradient(135deg, #dc2626 0%, #ef4444 25%, #dc2626 100%);
+}
+
+.gelmar-popup-notice.theme-red {
+    background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+    border-color: #fecaca;
+}
+
+.gelmar-popup-notice.theme-red::before {
+    background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
+}
+
+.gelmar-popup-notice.theme-red strong {
+    color: #dc2626;
+}
+
+.gelmar-popup-items-section.theme-red > div:last-child {
+    background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+    border-color: #fecaca;
+}
+
+.clear-out-item.theme-red {
+    border-color: #fecaca;
+}
+
+.clear-out-item.theme-red:hover {
+    background: #fef9f9;
+    border-color: #dc2626;
+}
+
+.clear-out-item.theme-red .bullet {
+    background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
+}
+
+.popup-button-close.theme-red {
+    background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
+    box-shadow: 0 4px 14px 0 rgba(220, 38, 38, 0.3);
+}
+
+.popup-button-close.theme-red:hover {
+    background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%);
+    box-shadow: 0 8px 25px 0 rgba(220, 38, 38, 0.4);
+}
+
+/* ============================================
+   Responsive Design
+   ============================================ */
+@media (max-width: 640px) {
+    .gelmar-popup-content {
+        width: 95%;
+        max-height: 95vh;
+    }
+    
+    .gelmar-popup-header {
+        padding: 20px 24px 16px;
+    }
+    
+    .gelmar-popup-header .icon-container {
+        width: 48px;
+        height: 48px;
+        margin-right: 12px;
+    }
+    
+    .gelmar-popup-header h3 {
+        font-size: 20px;
+    }
+    
+    .gelmar-popup-header p {
+        font-size: 13px;
+    }
+    
+    .gelmar-popup-body {
+        padding: 24px;
+        max-height: 350px;
+    }
+    
+    .gelmar-popup-footer {
+        padding: 20px 24px;
+        flex-direction: column;
+        gap: 10px;
+    }
+    
+    .gelmar-popup-footer.has-proceed {
+        justify-content: stretch;
+    }
+    
+    .gelmar-popup-button {
+        width: 100%;
+        min-width: unset;
+    }
+}
+
+/* ============================================
+   Print Styles
+   ============================================ */
+@media print {
+    .gelmar-popup-overlay {
+        display: none !important;
+    }
+}

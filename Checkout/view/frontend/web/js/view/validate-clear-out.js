@@ -620,7 +620,7 @@ define([
                                         resolve({
                                             allowed: false,
                                             message: 'Insufficient stock at ' + selectedStore.storeName + ' for clear out products.',
-                                            reason: 'insufficient_stock',
+                                            reason: 'clearout_insufficient_stock',
                                             clearOutItems: clearOutItems,
                                             storeDetails: selectedStore,
                                             stockDetails: clearOutStockIssues
